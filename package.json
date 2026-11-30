@@ -1,0 +1,13 @@
+{
+  "name": "employee-management",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/api.test.js",
+    "build": "esbuild client/src/main.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=public/bundle.js"
+  },
+  "dependencies": { "react": "19.2.8", "react-dom": "19.2.8" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

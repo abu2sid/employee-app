@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import Avatar from './Avatar';
 
 export default function EmployeeList() {
   const [rows, setRows] = useState(null);
@@ -20,13 +21,14 @@ export default function EmployeeList() {
           <table>
             <thead>
               <tr>
-                {['First Name', 'Last Name', 'Date of Birth', 'Department', 'Salary', 'Manager', 'Actions']
+                {['Photo', 'First Name', 'Last Name', 'Date of Birth', 'Department', 'Salary', 'Manager', 'Actions']
                   .map((h) => <th key={h}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
+                  <td><Avatar employee={r} /></td>
                   <td>{r.firstName}</td>
                   <td>{r.lastName}</td>
                   <td>{r.dateOfBirth}</td>

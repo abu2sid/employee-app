@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import Avatar from './Avatar';
 
 export default function EmployeeView({ id }) {
   const [employee, setEmployee] = useState(null);
@@ -24,6 +25,7 @@ export default function EmployeeView({ id }) {
   return (
     <>
       <h1>Employee Details</h1>
+      <Avatar employee={employee} size={120} />
       <dl>{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <p><a href={`#/edit/${id}`}>Edit</a> <a href="#/employees">Back to listing</a></p>
     </>

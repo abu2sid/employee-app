@@ -17,3 +17,6 @@ td a { margin-right: 8px; }
 dl div { display: flex; gap: 16px; padding: 8px 0; border-bottom: 1px solid #d9e2ec; }
 dt { width: 140px; font-weight: 600; }
 dd { margin: 0; }
+.avatar { display: inline-block; border-radius: 50%; object-fit: cover; vertical-align: middle; background: #d9e2ec; }
+.avatar-initials { display: inline-flex; align-items: center; justify-content: center; color: #334e68; font-weight: 600; }
+input[type="file"] { background: #fff; }

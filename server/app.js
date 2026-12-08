@@ -7,8 +7,13 @@ const SELECT = `
   SELECT e.id, e.first_name AS firstName, e.last_name AS lastName,
          e.date_of_birth AS dateOfBirth, e.department, e.salary,
          e.manager_id AS managerId,
-         m.first_name || ' ' || m.last_name AS managerName
+         m.first_name || ' ' || m.last_name AS managerName,
+         (SELECT p.version FROM employee_photo p WHERE p.employee_id = e.id) AS photoVersion
   FROM employee e LEFT JOIN employee m ON m.id = e.manager_id`;
+
+// Keep the limit in sync with client/src/api.js and the CHECK in db/schema.sql
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -32,6 +37,31 @@ async function readJson(req) {
     if (body && typeof body === 'object' && !Array.isArray(body)) return body;
   } catch { /* handled below */ }
   throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
+}
+
+// Reads the raw request body as bytes, refusing anything over `limit`
+async function readBytes(req, limit) {
+  const tooLarge = () => Object.assign(new Error('Image must be 2 MB or smaller'), { status: 413 });
+  if (Number(req.headers['content-length']) > limit) throw tooLarge();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw tooLarge();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+// Identifies an image by its first bytes, so a renamed file or a lying
+// Content-Type header cannot sneak in something that is not an image.
+function sniffImage(buf) {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'image/png';
+  if (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP')
+    return 'image/webp';
+  return null;
 }
 
 // True if making managerId the manager of id would create a loop (A -> B -> A)
@@ -70,6 +100,34 @@ function createApp(db) {
     return send(res, 201, find(result.lastInsertRowid));
   }
 
+  async function handlePhoto(req, res, id) {
+    if (req.method === 'GET') {
+      const row = db.prepare('SELECT content_type AS contentType, data FROM employee_photo WHERE employee_id = ?').get(id);
+      if (!row) return send(res, 404, { message: 'Photo not found' });
+      res.writeHead(200, {
+        'Content-Type': row.contentType,
+        'Content-Length': row.data.length,
+        'Cache-Control': 'private, max-age=86400', // the client adds ?v=<version>, so a new upload busts it
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end(row.data);
+    }
+    if (req.method === 'PUT') {
+      const declared = String(req.headers['content-type']).split(';')[0].trim();
+      if (!PHOTO_TYPES.includes(declared))
+        return send(res, 415, { message: 'Photo must be a JPEG, PNG or WebP image' });
+      if (!find(id)) return send(res, 404, { message: 'Employee not found' });
+      const data = await readBytes(req, PHOTO_MAX_BYTES);
+      if (sniffImage(data) !== declared)
+        return send(res, 400, { message: 'File content does not match its image type' });
+      db.prepare(`INSERT INTO employee_photo (employee_id, content_type, data) VALUES (?,?,?)
+        ON CONFLICT(employee_id) DO UPDATE SET content_type = excluded.content_type,
+          data = excluded.data, version = version + 1`).run(id, declared, data);
+      return send(res, 200, find(id));
+    }
+    return send(res, 404, { message: 'Not found' });
+  }
+
   return http.createServer(async (req, res) => {
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
@@ -80,6 +138,10 @@ function createApp(db) {
         return res.end(fs.readFileSync(path.join(__dirname, '../public', file)));
       }
       if (req.method === 'GET' && pathname === '/api/departments') return send(res, 200, DEPARTMENTS);
+
+      // Photos are raw image bytes, so this route comes before the JSON-only check below
+      const photo = pathname.match(/^\/api\/employees\/(\d+)\/photo$/);
+      if (photo) return await handlePhoto(req, res, Number(photo[1]));
 
       const isWrite = req.method === 'POST' || req.method === 'PUT';
       if (isWrite && !String(req.headers['content-type']).startsWith('application/json'))

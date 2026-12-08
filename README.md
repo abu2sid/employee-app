@@ -19,6 +19,8 @@ After editing `client/src`: `npm install && npm run build`.
 | GET    | /api/employees/:id   | View, load for Edit  |
 | POST   | /api/employees       | Add                  |
 | PUT    | /api/employees/:id   | Edit                 |
+| GET    | /api/employees/:id/photo | Profile photo (image bytes) |
+| PUT    | /api/employees/:id/photo | Upload or replace the photo |
 
 ## Design notes
 - `employee.manager_id` references `employee.id`; it is nullable.
@@ -29,5 +31,12 @@ After editing `client/src`: `npm install && npm run build`.
   An existing database needs a migration to pick up a new constraint.
 - Salary is limited to 2 decimals by the API and stored as SQLite NUMERIC.
   For exact money arithmetic, store minor units as integers.
+- Profile photos are stored in a separate `employee_photo` table (BLOB, one row
+  per employee), so existing databases pick it up with no migration. The upload
+  is the raw image as the request body (JPEG, PNG or WebP, max 2 MB). The server
+  checks the file's first bytes, not just its Content-Type, and rejects SVG.
+  Employee responses carry `photoVersion` (null when there is no photo); the UI
+  puts it in the image URL so a replaced photo is never served from cache.
+  The 2 MB limit appears in `server/app.js`, `client/src/api.js` and `db/schema.sql`.
 - Not included: delete, authentication, pagination (not in the spec).
   Add authentication before exposing salary data beyond localhost.

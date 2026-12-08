@@ -57,3 +57,32 @@ test('returns 404 for an unknown employee', async () => {
 test('database enforces the self-referencing foreign key', () => {
   assert.throws(() => db.prepare('UPDATE employee SET manager_id = 999 WHERE id = 1').run(), /FOREIGN KEY/);
 });
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+const putPhoto = (id, body, type = 'image/png') =>
+  fetch(`${base}/${id}/photo`, { method: 'PUT', headers: { 'Content-Type': type }, body });
+
+test('uploads, serves and replaces a profile photo', async () => {
+  assert.equal((await fetch(`${base}/1/photo`)).status, 404);
+  assert.equal((await call('GET', '/1')).body.photoVersion, null);
+
+  const first = await putPhoto(1, PNG);
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).photoVersion, 1);
+
+  const res = await fetch(`${base}/1/photo`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), PNG);
+
+  assert.equal((await (await putPhoto(1, PNG)).json()).photoVersion, 2);
+  assert.equal((await call('GET')).body[0].photoVersion, 2);
+});
+
+test('rejects bad photo uploads', async () => {
+  assert.equal((await putPhoto(1, 'hello', 'text/plain')).status, 415);
+  assert.equal((await putPhoto(1, 'not really a png')).status, 400);
+  assert.equal((await putPhoto(1, Buffer.alloc(0))).status, 400);
+  assert.equal((await putPhoto(1, Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]))).status, 413);
+  assert.equal((await putPhoto(999, PNG)).status, 404);
+});

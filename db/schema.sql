@@ -12,3 +12,13 @@ CREATE TABLE IF NOT EXISTS employee (
 );
 
 CREATE INDEX IF NOT EXISTS idx_employee_manager ON employee(manager_id);
+
+-- Profile photos live in their own table so adding them needs no migration of
+-- `employee`. One row per employee; `version` bumps on every upload so the
+-- browser can cache the image yet still pick up a replacement.
+CREATE TABLE IF NOT EXISTS employee_photo (
+  employee_id  INTEGER PRIMARY KEY REFERENCES employee(id) ON DELETE CASCADE,
+  content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg','image/png','image/webp')),
+  data         BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 2097152),
+  version      INTEGER NOT NULL DEFAULT 1
+);
